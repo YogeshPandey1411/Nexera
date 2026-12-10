@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+allowBuilds:
+  '@clerk/shared': true
+  "@parcel/watcher": true
+  '@swc/core': true
+  esbuild: true
