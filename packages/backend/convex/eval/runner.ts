@@ -1,7 +1,8 @@
 import { v } from "convex/values";
-import { OpenAI } from "openai";
+import { generateText } from "ai";
 import { internal } from "../_generated/api";
 import { internalAction } from "../_generated/server";
+import { GEMINI_CHAT_MODEL, GEMINI_EMBEDDING_MODEL, getGoogleProvider } from "../lib/gemini";
 import {
   baselineSystemPrompt, groundedSystemPrompt, groundedUserPrompt, JUDGE_SYSTEM_PROMPT, judgeUserPrompt,
 } from "../lib/prompts";
@@ -43,26 +44,22 @@ export const runStrategy = internalAction({
     const topK = args.topK ?? 4;
     const generate = args.generate ?? true;
     const judge = (args.judge ?? true) && generate;
-    const genModel = process.env.EVAL_GEN_MODEL || "gpt-4o-mini";
-    const judgeModel = process.env.EVAL_JUDGE_MODEL || "gpt-4o";
-    const openai = new OpenAI();
+    const genModel = process.env.EVAL_GEN_MODEL || GEMINI_CHAT_MODEL;
+    const judgeModel = process.env.EVAL_JUDGE_MODEL || GEMINI_CHAT_MODEL;
+    const provider = getGoogleProvider();
     const docText = new Map(DOCS.map((d) => [d.id, d.text]));
 
     // Produce an answer (and token usage) for a question, grounded or not.
     const answerWith = async (tenant: Tenant, question: string, chunks: RetrievedChunk[]) => {
-      const messages = baseline
-        ? [{ role: "system" as const, content: baselineSystemPrompt(COMPANY[tenant]) }, { role: "user" as const, content: question }]
-        : [
-            { role: "system" as const, content: groundedSystemPrompt(COMPANY[tenant]) },
-            { role: "user" as const, content: groundedUserPrompt(formatContext(chunks), question) },
-          ];
+      const system = baseline ? baselineSystemPrompt(COMPANY[tenant]) : groundedSystemPrompt(COMPANY[tenant]);
+      const prompt = baseline ? question : groundedUserPrompt(formatContext(chunks), question);
       const start = Date.now();
-      const res = await openai.chat.completions.create({ model: genModel, temperature: 0, messages });
+      const res = await generateText({ model: provider(genModel), temperature: 0, system, prompt });
       return {
-        answer: res.choices[0]?.message?.content ?? "",
+        answer: res.text ?? "",
         ms: Date.now() - start,
-        tokensIn: res.usage?.prompt_tokens ?? estimateTokens(messages.map((m) => m.content).join("").length),
-        tokensOut: res.usage?.completion_tokens ?? 0,
+        tokensIn: res.usage?.inputTokens ?? estimateTokens(system.length + prompt.length),
+        tokensOut: res.usage?.outputTokens ?? 0,
       };
     };
 
@@ -78,8 +75,8 @@ export const runStrategy = internalAction({
       };
       const start = Date.now();
       const out = await retrieveChunks(ctx, { organizationID: EVAL_ORGS[tenant], query: question, strategy: strategy as Strategy, topK }, deps);
-      const embedCost = strategy === "keyword" ? 0 : costUsd("text-embedding-3-small", estimateTokens(question.length), 0);
-      const rerankCost = rerankChars ? costUsd("gpt-4o-mini", estimateTokens(rerankChars) + 120, 30) : 0;
+      const embedCost = strategy === "keyword" ? 0 : costUsd(GEMINI_EMBEDDING_MODEL, estimateTokens(question.length), 0);
+      const rerankCost = rerankChars ? costUsd(GEMINI_CHAT_MODEL, estimateTokens(rerankChars) + 120, 30) : 0;
       return { chunks: out.chunks, ms: Date.now() - start, cost: embedCost + rerankCost };
     };
 
@@ -101,11 +98,13 @@ export const runStrategy = internalAction({
       let abstained: boolean | null = null, claims = 0, unsupportedClaims = 0;
       if (judge) {
         const reference = q.answerable ? docText.get(q.docId!)! : "(The documentation contains nothing about this topic.)";
-        const res = await openai.chat.completions.create({
-          model: judgeModel, temperature: 0, response_format: { type: "json_object" },
-          messages: [{ role: "system", content: JUDGE_SYSTEM_PROMPT }, { role: "user", content: judgeUserPrompt(reference, q.question, answer) }],
+        const res = await generateText({
+          model: provider(judgeModel),
+          temperature: 0,
+          system: JUDGE_SYSTEM_PROMPT,
+          prompt: judgeUserPrompt(reference, q.question, answer),
         });
-        const j = parseJudgement(res.choices[0]?.message?.content ?? "");
+        const j = parseJudgement(res.text ?? "");
         if (j) {
           abstained = j.abstained;
           claims = j.claims.length;

@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 /**
  * POST /api/gemini-token
@@ -21,10 +21,13 @@ export async function POST(req: Request) {
 
     // Exchange API key for a short-lived token via Gemini token service
     const tokenRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/ephemeralTokens?key=${apiKey}`,
+      "https://generativelanguage.googleapis.com/v1beta/ephemeralTokens",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
         body: JSON.stringify({
           model: `models/${model}`,
           config: {

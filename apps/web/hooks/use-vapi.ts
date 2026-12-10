@@ -1,18 +1,22 @@
-import { useState, useEffect, useCallback } from "react";
-import Vapi from "@vapi-ai/web";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useMutation } from "convex/react";
 import { api } from "@repo/backend/convex/_generated/api";
 import type { Id } from "@repo/backend/convex/_generated/dataModel";
 
-export function useVapi(conversationId?: string, chatHistory: any[] = []) {
+export function useVapi(
+  conversationId?: string,
+  _chatHistory: any[] = [],
+  onTranscript?: (text: string) => void
+) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
-  const createMessage = useMutation(api.messages.create);
 
-  const [vapi] = useState(() => new Vapi(process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY || ""));
+  const createMessage = useMutation(api.messages.create);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
 
   const playChime = () => {
     try {
@@ -20,7 +24,7 @@ export function useVapi(conversationId?: string, chatHistory: any[] = []) {
       const ctx = new AudioContext();
       const osc = ctx.createOscillator();
       const gainNode = ctx.createGain();
-      
+
       osc.type = "sine";
       osc.frequency.setValueAtTime(880, ctx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(1760, ctx.currentTime + 0.1);
@@ -31,114 +35,115 @@ export function useVapi(conversationId?: string, chatHistory: any[] = []) {
 
       osc.connect(gainNode);
       gainNode.connect(ctx.destination);
-      
+
       osc.start();
       osc.stop(ctx.currentTime + 0.5);
-    } catch (e) {
+    } catch {
       console.warn("AudioContext not supported or blocked");
     }
   };
 
   useEffect(() => {
-    const onCallStart = () => {
-      setIsConnecting(false);
-      setIsConnected(true);
-      setError(null);
-    };
-
-    const onCallEnd = () => {
-      setIsConnecting(false);
-      setIsConnected(false);
-      setIsSpeaking(false);
-    };
-
-    const onSpeechStart = () => {
-      setIsSpeaking(true);
-    };
-
-    const onSpeechEnd = () => {
-      setIsSpeaking(false);
-    };
-
-    const onMessage = (message: any) => {
-      if (message.type === "transcript" && message.transcriptType === "final") {
-        if (conversationId) {
-          createMessage({
-            conversationID: conversationId as Id<"conversations">,
-            content: message.transcript,
-            role: message.role, // "user" or "assistant"
-          }).catch(console.error);
-        }
-      }
-    };
-
-    const onError = (e: any) => {
-      console.error("Vapi Error:", e);
-      setError(e?.message || "An error occurred");
-      setIsConnecting(false);
-    };
-
-    vapi.on("call-start", onCallStart);
-    vapi.on("call-end", onCallEnd);
-    vapi.on("speech-start", onSpeechStart);
-    vapi.on("speech-end", onSpeechEnd);
-    vapi.on("message", onMessage);
-    vapi.on("error", onError);
-
     return () => {
-      vapi.off("call-start", onCallStart);
-      vapi.off("call-end", onCallEnd);
-      vapi.off("speech-start", onSpeechStart);
-      vapi.off("speech-end", onSpeechEnd);
-      vapi.off("message", onMessage);
-      vapi.off("error", onError);
-      vapi.stop();
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      recorderRef.current = null;
+      streamRef.current = null;
     };
-  }, [vapi, conversationId, createMessage]);
+  }, []);
 
   const toggleCall = useCallback(async () => {
     if (isConnected) {
-      vapi.stop();
-    } else {
-      setIsConnecting(true);
-      setError(null);
-      playChime();
-      
-      try {
-        const vapiMessages: any[] = [
-          {
-            role: "system",
-            content: `You are a helpful, professional, and friendly AI voice assistant for DrHuman AI. Keep your answers concise and conversational. ${conversationId ? "You are speaking directly in the context of an existing conversation thread." : ""}`,
-          },
-          ...chatHistory.map((m) => ({
-            role: m.role === "assistant" ? "assistant" : "user",
-            content: String(m.content),
-          })),
-        ];
-
-        const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID;
-        
-        if (assistantId) {
-          await vapi.start(assistantId, {
-            model: { messages: vapiMessages } as any
-          });
-        } else {
-          await vapi.start({
-            name: "DrHuman AI Assistant",
-            model: {
-              provider: "openai",
-              model: "gpt-4",
-              messages: vapiMessages,
-            },
-          });
-        }
-      } catch (e: any) {
-        console.error(e);
-        setError(e?.message || "Failed to start call");
-        setIsConnecting(false);
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
       }
+      setIsConnected(false);
+      setIsSpeaking(false);
+      return;
     }
-  }, [isConnected, vapi, conversationId, chatHistory]);
+
+    setError(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("Microphone recording is not supported in this browser.");
+      return;
+    }
+
+    setIsConnecting(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      chunksRef.current = [];
+
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        recorderRef.current = null;
+        setIsConnected(false);
+        setIsSpeaking(false);
+
+        const audioBlob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        chunksRef.current = [];
+        if (audioBlob.size === 0) return;
+
+        setIsConnecting(true);
+        try {
+          const form = new FormData();
+          form.append("audio", audioBlob, "voice.webm");
+          const res = await fetch("/api/gemini-voice", { method: "POST", body: form });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data?.error || `Voice transcription failed (${res.status})`);
+          }
+
+          const transcript = String(data?.text ?? "").trim();
+          if (transcript) {
+            if (onTranscript) {
+              onTranscript(transcript);
+            } else if (conversationId) {
+              await createMessage({
+                conversationID: conversationId as Id<"conversations">,
+                content: transcript,
+                role: "assistant",
+              });
+            }
+          }
+        } catch (err: any) {
+          console.error("Gemini Voice Error:", err);
+          setError(err?.message || "Failed to transcribe voice input");
+        } finally {
+          setIsConnecting(false);
+        }
+      };
+
+      recorder.start();
+      playChime();
+      setIsConnecting(false);
+      setIsConnected(true);
+      setIsSpeaking(true);
+    } catch (e: any) {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      console.error("Microphone Error:", e);
+      setError(e?.message || "Could not access microphone");
+      setIsConnecting(false);
+      setIsConnected(false);
+      setIsSpeaking(false);
+    }
+  }, [isConnected, conversationId, createMessage, onTranscript]);
 
   return {
     isConnecting,
@@ -148,4 +153,3 @@ export function useVapi(conversationId?: string, chatHistory: any[] = []) {
     toggleCall,
   };
 }
-

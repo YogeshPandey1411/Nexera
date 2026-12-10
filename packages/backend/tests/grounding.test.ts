@@ -16,11 +16,14 @@ const { fakeEmbed } = vi.hoisted(() => ({
     return v.map((x) => x / norm);
   },
 }));
-vi.mock("openai", () => {
-  class OpenAI {
-    embeddings = { create: async ({ input }: { input: string | string[] }) => ({ data: (Array.isArray(input) ? input : [input]).map((t) => ({ embedding: fakeEmbed(t) })) }) };
-  }
-  return { OpenAI, default: OpenAI };
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
+  return {
+    ...actual,
+    embedMany: async ({ values }: { values: string[] }) => ({
+      embeddings: values.map((t) => fakeEmbed(t)),
+    }),
+  };
 });
 
 const modules = import.meta.glob("../convex/**/!(*.*.*)*.*s");

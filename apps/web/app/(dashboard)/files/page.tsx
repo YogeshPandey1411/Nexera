@@ -53,7 +53,7 @@ export default function FilesPage() {
       <div>
         <h1 className="text-2xl font-bold mb-2">Knowledge Base</h1>
         <p className="text-muted-foreground">
-          Upload text documents to train your AI support agent. The AI will read these files to answer customer questions.
+          Upload PDF or text documents (.pdf, .txt, .md, .csv) to train your AI support agent. The AI will read these files to answer customer questions.
         </p>
       </div>
 
@@ -62,7 +62,7 @@ export default function FilesPage() {
         <form onSubmit={handleUpload} className="flex gap-4 items-center">
           <input 
             type="file" 
-            accept=".txt,.md,.csv" 
+            accept=".txt,.md,.csv,.pdf" 
             onChange={(e) => setFile(e.target.files?.[0] || null)}
             className="flex-1"
           />

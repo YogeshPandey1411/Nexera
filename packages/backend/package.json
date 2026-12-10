@@ -8,6 +8,7 @@
     "eval": "node scripts/run-eval.mjs"
   },
   "dependencies": {
+    "@ai-sdk/google": "4.0.16",
     "@ai-sdk/openai": "4.0.46",
     "@clerk/backend": "^3.16.10",
     "@convex-dev/agent": "^0.7.1",
@@ -18,11 +19,11 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^20.19.43",
-    "typescript": "7.0.2",
-    "vitest": "^3.2.4",
     "convex-test": "^0.0.38",
-    "@edge-runtime/vm": "^5.0.0"
+    "typescript": "7.0.2",
+    "vitest": "^3.2.4"
   }
 }

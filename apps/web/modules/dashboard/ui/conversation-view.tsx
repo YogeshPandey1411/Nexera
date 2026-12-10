@@ -273,6 +273,7 @@ export function ConversationView({ conversationId }: ConversationViewProps) {
                 <VoiceAgentButton 
                   conversationId={conversationId} 
                   messages={messages ?? []} 
+                  onTranscript={(text) => setMessage((prev) => (prev ? `${prev} ${text}` : text))}
                 />
               </div>
             </div>

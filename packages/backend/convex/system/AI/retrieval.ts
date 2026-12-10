@@ -1,9 +1,10 @@
 import { v } from "convex/values";
-import { OpenAI } from "openai";
+import { generateText } from "ai";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../../_generated/server";
 import { embedTexts } from "../../lib/embeddings";
+import { GEMINI_CHAT_MODEL, getGoogleProvider } from "../../lib/gemini";
 import { parseRerankScores, reciprocalRankFusion, toSearchTerms } from "../../lib/retrievalMath";
 
 declare var process: { env: Record<string, string | undefined> };
@@ -45,24 +46,18 @@ export type RetrievalDeps = {
 export const defaultDeps: RetrievalDeps = {
   embed: async (query) => (await embedTexts([query]))[0]!,
   rerank: async (query, passages) => {
-    const openai = new OpenAI();
+    const provider = getGoogleProvider();
     const numbered = passages.map((p, i) => `[${i}] ${p.slice(0, 700)}`).join("\n\n");
-    const res = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+    const { text } = await generateText({
+      model: provider(GEMINI_CHAT_MODEL),
       temperature: 0,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content:
-            "You rate how well each passage helps answer a customer question. " +
-            'Reply ONLY with JSON: {"scores":[...]} containing one number from 0 (irrelevant) to 10 ' +
-            "(fully answers) for each passage, in the order given.",
-        },
-        { role: "user", content: `Question: ${query}\n\nPassages:\n${numbered}` },
-      ],
+      system:
+        "You rate how well each passage helps answer a customer question. " +
+        'Reply ONLY with JSON: {"scores":[...]} containing one number from 0 (irrelevant) to 10 ' +
+        "(fully answers) for each passage, in the order given.",
+      prompt: `Question: ${query}\n\nPassages:\n${numbered}`,
     });
-    return res.choices[0]?.message?.content ?? "";
+    return text;
   },
 };
 

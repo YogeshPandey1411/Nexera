@@ -5,8 +5,20 @@ import { Button } from "@/components/ui/button";
 import { Mic, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function VoiceAgentButton({ conversationId, messages = [] }: { conversationId?: string, messages?: any[] }) {
-  const { isConnecting, isConnected, isSpeaking, error, toggleCall } = useVapi(conversationId, messages);
+export function VoiceAgentButton({
+  conversationId,
+  messages = [],
+  onTranscript,
+}: {
+  conversationId?: string;
+  messages?: any[];
+  onTranscript?: (text: string) => void;
+}) {
+  const { isConnecting, isConnected, isSpeaking, error, toggleCall } = useVapi(
+    conversationId,
+    messages,
+    onTranscript
+  );
 
   return (
     <div className="flex items-center gap-2 relative">
@@ -18,6 +30,7 @@ export function VoiceAgentButton({ conversationId, messages = [] }: { conversati
       
       <Button
         type="button"
+        title={isConnected ? "Stop voice recording" : "Voice input (Gemini)"}
         onClick={(e) => {
           e.preventDefault();
           toggleCall();

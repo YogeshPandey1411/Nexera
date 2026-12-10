@@ -1,6 +1,8 @@
 import { v } from "convex/values";
+import { generateText } from "ai";
 import { mutation, query, action, internalMutation, internalAction, internalQuery } from "./_generated/server";
 import { api, internal } from "./_generated/api";
+import { GEMINI_CHAT_MODEL, getGoogleProvider } from "./lib/gemini";
 import { indexDocumentText } from "./lib/indexing";
 import { assertOrgAccess, requireIdentity } from "./lib/orgAccess";
 
@@ -73,9 +75,38 @@ export const processFile = internalAction({
       const file = await ctx.runQuery(internal.system.AI.tools.searchKnowledgeBase.getFile, { id: args.fileId });
       if (!file) throw new Error("File record not found");
 
-      // Fetch the file content
+      // Fetch the file content and extract plain text (supporting PDFs and text files)
       const response = await fetch(url);
-      const text = await response.text(); // Assuming simple text files for now
+      const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+      const isPdf = file.name.toLowerCase().endsWith(".pdf") || contentType.includes("application/pdf");
+
+      let text: string;
+      if (isPdf) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const provider = getGoogleProvider();
+        const extracted = await generateText({
+          model: provider(GEMINI_CHAT_MODEL),
+          messages: [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: "Extract all text content from this PDF verbatim, preserving headings, bullet points, and tables in plain text. Output only the extracted text without commentary.",
+                },
+                {
+                  type: "file",
+                  data: bytes,
+                  mediaType: "application/pdf",
+                },
+              ],
+            },
+          ],
+        });
+        text = extracted.text.trim();
+      } else {
+        text = await response.text();
+      }
 
       await indexDocumentText(ctx, { fileId: args.fileId, organizationID: file.organizationID, text });
 

@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { action, internalQuery, mutation, query } from "./_generated/server";
+import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { supportAgent } from "./system/AI/agents/supportAgent";
 import { authorizeConversation } from "./lib/conversationAccess";
@@ -89,6 +89,13 @@ export const generateAIResponse = action({
         const result = await thread.generateText({
           prompt: args.message,
         });
+        const replyText = result.text?.trim();
+        if (replyText) {
+          await ctx.runMutation(internal.messages.saveAssistantReplyInternal, {
+            conversationID: args.conversationID,
+            content: replyText,
+          });
+        }
         // Observability: which tools did the agent call? (check in Convex logs that it searches before answering)
         try {
           const tools = ((result as any)?.steps ?? []).flatMap((st: any) => (st?.toolCalls ?? []).map((c: any) => c?.toolName));
@@ -100,6 +107,20 @@ export const generateAIResponse = action({
         console.error("Agent run failed:", e);
       }
     }
+  },
+});
+
+export const saveAssistantReplyInternal = internalMutation({
+  args: {
+    conversationID: v.id("conversations"),
+    content: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("messages", {
+      conversationID: args.conversationID,
+      role: "assistant",
+      content: args.content,
+    });
   },
 });
 

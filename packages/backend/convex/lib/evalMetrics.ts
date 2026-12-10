@@ -65,6 +65,12 @@ export const PRICES_USD_PER_MTOK: Record<string, { in: number; out: number }> = 
   "gpt-4o-mini": { in: 0.15, out: 0.6 },
   "gpt-4o": { in: 2.5, out: 10 },
   "text-embedding-3-small": { in: 0.02, out: 0 },
+  "gemini-3.5-flash-lite": { in: 0.1, out: 0.4 },
+  "gemini-3.5-flash": { in: 0.15, out: 0.6 },
+  "gemini-2.5-flash": { in: 0.15, out: 0.6 },
+  "gemini-2.5-flash-lite": { in: 0.1, out: 0.4 },
+  "gemini-2.0-flash": { in: 0.1, out: 0.4 },
+  "gemini-embedding-001": { in: 0.15, out: 0 },
 };
 export function costUsd(model: string, tokensIn: number, tokensOut: number): number {
   const p = PRICES_USD_PER_MTOK[model];

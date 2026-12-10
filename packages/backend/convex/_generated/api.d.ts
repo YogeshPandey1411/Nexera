@@ -22,6 +22,7 @@ import type * as lib_chunking from "../lib/chunking.js";
 import type * as lib_conversationAccess from "../lib/conversationAccess.js";
 import type * as lib_embeddings from "../lib/embeddings.js";
 import type * as lib_evalMetrics from "../lib/evalMetrics.js";
+import type * as lib_gemini from "../lib/gemini.js";
 import type * as lib_indexing from "../lib/indexing.js";
 import type * as lib_orgAccess from "../lib/orgAccess.js";
 import type * as lib_prompts from "../lib/prompts.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   "lib/conversationAccess": typeof lib_conversationAccess;
   "lib/embeddings": typeof lib_embeddings;
   "lib/evalMetrics": typeof lib_evalMetrics;
+  "lib/gemini": typeof lib_gemini;
   "lib/indexing": typeof lib_indexing;
   "lib/orgAccess": typeof lib_orgAccess;
   "lib/prompts": typeof lib_prompts;

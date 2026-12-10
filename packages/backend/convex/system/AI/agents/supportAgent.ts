@@ -1,13 +1,15 @@
-import { Agent, createTool } from "@convex-dev/agent";
-import { openai } from "@ai-sdk/openai";
+import { Agent, createTool, stepCountIs } from "@convex-dev/agent";
+import { google } from "@ai-sdk/google";
 import { internal, components } from "../../../_generated/api";
+import { GEMINI_CHAT_MODEL } from "../../../lib/gemini";
 import { supportAgentInstructions } from "../../../lib/prompts";
 import { resolveTenantFromThread, searchForThread, toolInputSchemas } from "../tools/tenantBinding";
 
 export const supportAgent: Agent<any, any> = new Agent(components.agent, {
   name: "supportAgent",
   instructions: supportAgentInstructions(),
-  languageModel: openai("gpt-4o-mini"),
+  languageModel: google(GEMINI_CHAT_MODEL),
+  stopWhen: stepCountIs(5),
   tools: {
     resolveConversation: createTool({
       description: "Mark the current conversation as resolved if the user's problem is completely solved.",

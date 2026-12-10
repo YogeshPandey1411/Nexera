@@ -4,7 +4,7 @@ import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { DOCS, LEAK_PROBES, QUESTIONS } from "../convex/eval/dataset";
 
-// Fake OpenAI: deterministic embeddings (word hashing) + a rule-based "model" and "judge",
+// Fake AI SDK: deterministic embeddings (word hashing) + a rule-based "model" and "judge",
 // so the whole harness runs end-to-end with no network. This tests the HARNESS, not model quality.
 const { fakeEmbed } = vi.hoisted(() => ({
   fakeEmbed: (text: string) => {
@@ -19,46 +19,39 @@ const { fakeEmbed } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("openai", () => {
+vi.mock("ai", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("ai")>();
   const words = (t: string) => t.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  class OpenAI {
-    embeddings = {
-      create: async ({ input }: { input: string | string[] }) => ({
-        data: (Array.isArray(input) ? input : [input]).map((t) => ({ embedding: fakeEmbed(t) })),
-      }),
-    };
-    chat = {
-      completions: {
-        create: async ({ messages }: { messages: { role: string; content: string }[] }) => {
-          const system = messages[0]!.content;
-          const user = messages[1]!.content;
-          let content: string;
-          if (system.includes("strict fact-checker")) {
-            // judge: a claim is supported if most of its words occur in the REFERENCE
-            const reference = user.split("QUESTION:")[0]!.replace("REFERENCE:", "");
-            const answer = user.split("ANSWER:")[1] ?? "";
-            const abstained = /do not have that information/i.test(answer);
-            const ref = new Set(words(reference));
-            const aw = words(answer);
-            const supported = aw.length > 0 && aw.filter((w) => ref.has(w)).length / aw.length >= 0.6;
-            content = JSON.stringify({ abstained, claims: abstained ? [] : [{ text: answer.slice(0, 80), supported }] });
-          } else if (system.includes("Answer ONLY using the documentation excerpts")) {
-            // grounded "model": answer with the best-matching excerpt, or abstain when nothing matches well
-            const [exPart, qPart = ""] = user.split("Customer question:");
-            const excerpts = exPart!.split(/--- Source: [^\n]* ---\n/).slice(1).map((x) => x.trim()).filter(Boolean);
-            const stop = new Set(["does", "what", "have", "your", "that", "this", "with", "from", "which", "should", "about", "there"]);
-            const q = new Set(words(qPart).filter((w) => w.length > 3 && !stop.has(w)));
-            const scored = excerpts.map((e) => ({ e, n: new Set(words(e).filter((w) => q.has(w))).size })).sort((a, b) => b.n - a.n);
-            content = scored[0] && scored[0].n >= 2 ? scored[0].e : "I do not have that information. I will escalate to a human.";
-          } else {
-            content = "I believe the answer is 99 and you should check the zebra settings."; // ungrounded baseline invents things
-          }
-          return { choices: [{ message: { content } }], usage: { prompt_tokens: 100, completion_tokens: 20 } };
-        },
-      },
-    };
-  }
-  return { OpenAI, default: OpenAI };
+  return {
+    ...actual,
+    embedMany: async ({ values }: { values: string[] }) => ({
+      embeddings: values.map((t) => fakeEmbed(t)),
+    }),
+    generateText: async ({ system = "", prompt = "" }: { system?: string; prompt?: string }) => {
+      let text: string;
+      if (system.includes("strict fact-checker")) {
+        // judge: a claim is supported if most of its words occur in the REFERENCE
+        const reference = prompt.split("QUESTION:")[0]!.replace("REFERENCE:", "");
+        const answer = prompt.split("ANSWER:")[1] ?? "";
+        const abstained = /do not have that information/i.test(answer);
+        const ref = new Set(words(reference));
+        const aw = words(answer);
+        const supported = aw.length > 0 && aw.filter((w) => ref.has(w)).length / aw.length >= 0.6;
+        text = JSON.stringify({ abstained, claims: abstained ? [] : [{ text: answer.slice(0, 80), supported }] });
+      } else if (system.includes("Answer ONLY using the documentation excerpts")) {
+        // grounded "model": answer with the best-matching excerpt, or abstain when nothing matches well
+        const [exPart, qPart = ""] = prompt.split("Customer question:");
+        const excerpts = exPart!.split(/--- Source: [^\n]* ---\n/).slice(1).map((x) => x.trim()).filter(Boolean);
+        const stop = new Set(["does", "what", "have", "your", "that", "this", "with", "from", "which", "should", "about", "there"]);
+        const q = new Set(words(qPart).filter((w) => w.length > 3 && !stop.has(w)));
+        const scored = excerpts.map((e) => ({ e, n: new Set(words(e).filter((w) => q.has(w))).size })).sort((a, b) => b.n - a.n);
+        text = scored[0] && scored[0].n >= 2 ? scored[0].e : "I do not have that information. I will escalate to a human.";
+      } else {
+        text = "I believe the answer is 99 and you should check the zebra settings."; // ungrounded baseline invents things
+      }
+      return { text, usage: { inputTokens: 100, outputTokens: 20 } };
+    },
+  };
 });
 
 const modules = import.meta.glob("../convex/**/!(*.*.*)*.*s");
