@@ -104,10 +104,15 @@ describe("summarize", () => {
     expect(s.accuracy).toBe(0.5);
     expect(s.correctAbstentionRate).toBe(0.5);
     expect(s.hallucinationRate).toBe(0.5);
+    expect(s.judgedCount).toBe(4);
+    expect(s.judgeFailures).toBe(0);
     expect(s.claimHallucinationRate).toBeCloseTo(1 / 4);
     expect(s.leaks).toBe(1);
     expect(s.latencyMs.totalP50).toBe(500);
+    expect(s.latencyMs.retrievalP95).toBe(100);
+    expect(s.latencyMs.generationP95).toBe(400);
     expect(s.costPer1000QueriesUsd).toBeCloseTo(1);
+    expect(s.judgeCostPer1000QueriesUsd).toBe(0);
   });
 
   it("the no-retrieval baseline has null retrieval metrics", () => {

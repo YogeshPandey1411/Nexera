@@ -63,7 +63,7 @@ export function ChatScreen() {
           <ArrowLeft className="w-5 h-5" />
         </Button>
         <div className="ml-3 flex flex-col">
-          <h3 className="font-semibold leading-tight">DrHuman AI</h3>
+          <h3 className="font-semibold leading-tight">Nexera AI</h3>
           <span className="text-xs text-emerald-100 opacity-90">Always online</span>
         </div>
       </div>

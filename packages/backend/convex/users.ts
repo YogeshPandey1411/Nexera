@@ -1,14 +1,17 @@
 import { v } from "convex/values";
 import { mutation } from "./_generated/server";
+import { assertWebhookToken } from "./lib/orgAccess";
 
 export const createUser = mutation({
   args: {
+    webhookToken: v.optional(v.string()),
     clerkId: v.string(),
     email: v.string(),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await assertWebhookToken(args.webhookToken);
     const existingUser = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
@@ -30,12 +33,14 @@ export const createUser = mutation({
 
 export const updateUser = mutation({
   args: {
+    webhookToken: v.optional(v.string()),
     clerkId: v.string(),
     email: v.optional(v.string()),
     name: v.optional(v.string()),
     imageUrl: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await assertWebhookToken(args.webhookToken);
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
@@ -58,9 +63,11 @@ export const updateUser = mutation({
 
 export const deleteUser = mutation({
   args: {
+    webhookToken: v.optional(v.string()),
     clerkId: v.string(),
   },
   handler: async (ctx, args) => {
+    await assertWebhookToken(args.webhookToken);
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
@@ -78,11 +85,13 @@ export const deleteUser = mutation({
 
 export const updateUserRole = mutation({
   args: {
+    webhookToken: v.optional(v.string()),
     clerkId: v.string(),
     orgId: v.optional(v.string()),
     role: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await assertWebhookToken(args.webhookToken);
     const user = await ctx.db
       .query("users")
       .withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))

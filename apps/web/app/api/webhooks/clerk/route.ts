@@ -1,8 +1,15 @@
 import { Webhook } from "svix";
 import { headers } from "next/headers";
+import crypto from "crypto";
 import { WebhookEvent } from "@clerk/nextjs/server";
 import { fetchMutation } from "convex/nextjs";
 import { api } from "@repo/backend/convex/_generated/api";
+
+function getWebhookToken() {
+  const secret = process.env.INTERNAL_WEBHOOK_SECRET || process.env.CLERK_SECRET_KEY;
+  if (!secret) throw new Error("Missing INTERNAL_WEBHOOK_SECRET or CLERK_SECRET_KEY");
+  return crypto.createHash("sha256").update(`nexera-internal:${secret}`).digest("hex");
+}
 
 export async function POST(req: Request) {
   // You can find this in the Clerk Dashboard -> Webhooks -> choose the webhook
@@ -51,11 +58,13 @@ export async function POST(req: Request) {
   }
 
   const eventType = evt.type;
+  const webhookToken = getWebhookToken();
 
   if (eventType === "user.created") {
     const { id, email_addresses, first_name, last_name, image_url } = evt.data;
     
     await fetchMutation(api.users.createUser, {
+      webhookToken,
       clerkId: id,
       email: email_addresses[0]?.email_address || "",
       name: `${first_name || ""} ${last_name || ""}`.trim() || undefined,
@@ -65,6 +74,7 @@ export async function POST(req: Request) {
     const { id, email_addresses, first_name, last_name, image_url } = evt.data;
     
     await fetchMutation(api.users.updateUser, {
+      webhookToken,
       clerkId: id,
       email: email_addresses[0]?.email_address,
       name: `${first_name || ""} ${last_name || ""}`.trim() || undefined,
@@ -74,6 +84,7 @@ export async function POST(req: Request) {
     const { id } = evt.data;
     if (id) {
       await fetchMutation(api.users.deleteUser, {
+        webhookToken,
         clerkId: id,
       });
     }
@@ -81,6 +92,7 @@ export async function POST(req: Request) {
     const { public_user_data, organization, role } = evt.data;
     if (public_user_data?.user_id) {
       await fetchMutation(api.users.updateUserRole, {
+        webhookToken,
         clerkId: public_user_data.user_id,
         orgId: organization.id,
         role: role,
@@ -90,6 +102,7 @@ export async function POST(req: Request) {
     const { public_user_data } = evt.data;
     if (public_user_data?.user_id) {
       await fetchMutation(api.users.updateUserRole, {
+        webhookToken,
         clerkId: public_user_data.user_id,
         orgId: undefined,
         role: undefined,

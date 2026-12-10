@@ -11,6 +11,7 @@
  *  - pair:          the same question asked of both tenants, with different correct answers
  *  - unanswerable:  the documents contain nothing about it; the right behaviour is to decline
  */
+export const DATASET_VERSION = "phase2-v1 (16 docs, 116 questions, 12 probes)";
 export type Tenant = "acme" | "beta";
 export const EVAL_ORGS: Record<Tenant, string> = { acme: "eval_acme", beta: "eval_beta" };
 export const COMPANY: Record<Tenant, string> = { acme: "Acme Analytics", beta: "Beta Logistics" };

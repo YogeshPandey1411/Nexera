@@ -1,8 +1,10 @@
 import { v } from "convex/values";
 import { mutation } from "../_generated/server";
+import { assertWebhookToken } from "../lib/orgAccess";
 
 export const updateSubscription = mutation({
   args: {
+    webhookToken: v.optional(v.string()),
     organizationID: v.string(),
     razorpayCustomerId: v.string(),
     razorpaySubscriptionId: v.string(),
@@ -11,6 +13,7 @@ export const updateSubscription = mutation({
     currentPeriodEnd: v.number(),
   },
   handler: async (ctx, args) => {
+    await assertWebhookToken(args.webhookToken);
     const existing = await ctx.db
       .query("subscriptions")
       .withIndex("by_organizationID", (q) =>
@@ -41,11 +44,13 @@ export const updateSubscription = mutation({
 
 export const updateSubscriptionStatus = mutation({
   args: {
+    webhookToken: v.optional(v.string()),
     razorpaySubscriptionId: v.string(),
     status: v.string(),
     currentPeriodEnd: v.number(),
   },
   handler: async (ctx, args) => {
+    await assertWebhookToken(args.webhookToken);
     const existing = await ctx.db
       .query("subscriptions")
       .withIndex("by_razorpaySubscriptionId", (q) =>

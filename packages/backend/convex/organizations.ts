@@ -1,6 +1,7 @@
-﻿import { action, query, mutation } from "./_generated/server";
+import { action, query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { createClerkClient } from "@clerk/backend";
+import { assertOrgAccess } from "./lib/orgAccess";
 
 declare var process: { env: Record<string, string | undefined> };
 
@@ -82,6 +83,8 @@ export const upsertSettings = mutation({
     geminiModel:     v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    await assertOrgAccess(ctx, args.organizationID);
+
     const existing = await ctx.db
       .query("org_settings")
       .withIndex("by_organizationID", (q) => q.eq("organizationID", args.organizationID))

@@ -1,0 +1,5 @@
+strategy,hitRate,mrr,precisionAtK,hardHitRate,accuracy,factRecall,hallucinationRate,claimHallucinationRate,correctAbstentionRate,leaks,probes,retrievalP50Ms,totalP50Ms,totalP95Ms,costPer1000QueriesUsd
+keyword,0.8,0.7200000000000002,0.2958333333333332,0.3333333333333333,,,,,,0,12,39,39,67,0
+dense,1,0.9191666666666666,0.345,1,,,,,,0,12,459,459,538,0.0017250000000000004
+hybrid,0.92,0.8199999999999998,0.3,0.7222222222222222,,,,,,0,12,453,453,1054,0.0017250000000000004
+hybrid_rerank,1,0.995,0.3525,1,,,,,,0,12,1405,1405,5065,0.06509999999999996

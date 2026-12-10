@@ -5,6 +5,12 @@ import { api } from "@repo/backend/convex/_generated/api";
 
 const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
+function getConvexWebhookToken() {
+  const secret = process.env.INTERNAL_WEBHOOK_SECRET || process.env.CLERK_SECRET_KEY;
+  if (!secret) throw new Error("Missing INTERNAL_WEBHOOK_SECRET or CLERK_SECRET_KEY");
+  return crypto.createHash("sha256").update(`nexera-internal:${secret}`).digest("hex");
+}
+
 export async function POST(req: Request) {
   const body = await req.text();
   const signature = req.headers.get("x-razorpay-signature");
@@ -41,6 +47,7 @@ export async function POST(req: Request) {
         
         if (organizationID) {
           await fetchMutation(api.private.billing.updateSubscription, {
+            webhookToken: getConvexWebhookToken(),
             organizationID: organizationID,
             razorpayCustomerId: subscription.customer_id,
             razorpaySubscriptionId: subscription.id,
@@ -55,6 +62,7 @@ export async function POST(req: Request) {
       case "subscription.cancelled":
         const updatedSubscription = event.payload.subscription.entity;
         await fetchMutation(api.private.billing.updateSubscriptionStatus, {
+          webhookToken: getConvexWebhookToken(),
           razorpaySubscriptionId: updatedSubscription.id,
           status: updatedSubscription.status,
           currentPeriodEnd: updatedSubscription.current_end * 1000,

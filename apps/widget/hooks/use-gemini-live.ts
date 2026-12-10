@@ -1,4 +1,4 @@
-﻿/**
+/**
  * use-gemini-live.ts
  *
  * Google Gemini Live API voice hook for VivekAI widget.
@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { VoiceHookResult } from "./use-dograh";
 
-const GEMINI_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent";
+const GEMINI_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained";
 
 interface UseGeminiLiveOptions {
   model?:        string;
@@ -51,7 +51,7 @@ STRICT RULES — follow these without exception:
 }
 
 export function useGeminiLive(options: UseGeminiLiveOptions = {}): VoiceHookResult {
-  const { model = "gemini-2.0-flash-live-001", systemPrompt, businessName } = options;
+  const { model = "gemini-2.5-flash-native-audio-latest", systemPrompt, businessName } = options;
 
   const [isConnecting, setIsConnecting] = useState(false);
   const [isConnected,  setIsConnected]  = useState(false);
@@ -110,7 +110,8 @@ export function useGeminiLive(options: UseGeminiLiveOptions = {}): VoiceHookResu
       });
 
       if (!tokenRes.ok) throw new Error("Failed to get Gemini token");
-      const { token } = await tokenRes.json();
+      const { token, model: resolvedModel } = await tokenRes.json();
+      const activeModel = resolvedModel || model;
 
       // Step 2: Get mic access
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -121,8 +122,8 @@ export function useGeminiLive(options: UseGeminiLiveOptions = {}): VoiceHookResu
       // Step 3: Set up Audio Context for playing Gemini's voice
       audioCtxRef.current = new AudioContext({ sampleRate: 24000 });
 
-      // Step 4: Open WebSocket to Gemini Live
-      const ws = new WebSocket(`${GEMINI_WS_URL}?ephemeralToken=${token}`);
+      // Step 4: Open WebSocket to Gemini Live using the constrained ephemeral token
+      const ws = new WebSocket(`${GEMINI_WS_URL}?access_token=${encodeURIComponent(token)}`);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -131,7 +132,7 @@ export function useGeminiLive(options: UseGeminiLiveOptions = {}): VoiceHookResu
 
         ws.send(JSON.stringify({
           setup: {
-            model: `models/${model}`,
+            model: `models/${activeModel}`,
             system_instruction: {
               parts: [{ text: prompt }],
             },

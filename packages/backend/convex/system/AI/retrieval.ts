@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { generateText } from "ai";
+import { generateText, Output } from "ai";
 import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { internalAction, type ActionCtx } from "../../_generated/server";
@@ -51,6 +51,7 @@ export const defaultDeps: RetrievalDeps = {
     const { text } = await generateText({
       model: provider(GEMINI_CHAT_MODEL),
       temperature: 0,
+      output: Output.json(),
       system:
         "You rate how well each passage helps answer a customer question. " +
         'Reply ONLY with JSON: {"scores":[...]} containing one number from 0 (irrelevant) to 10 ' +

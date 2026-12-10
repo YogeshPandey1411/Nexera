@@ -65,9 +65,9 @@ export const PRICES_USD_PER_MTOK: Record<string, { in: number; out: number }> = 
   "gpt-4o-mini": { in: 0.15, out: 0.6 },
   "gpt-4o": { in: 2.5, out: 10 },
   "text-embedding-3-small": { in: 0.02, out: 0 },
-  "gemini-3.5-flash-lite": { in: 0.1, out: 0.4 },
-  "gemini-3.5-flash": { in: 0.15, out: 0.6 },
-  "gemini-2.5-flash": { in: 0.15, out: 0.6 },
+  "gemini-3.5-flash-lite": { in: 0.3, out: 2.5 },
+  "gemini-3.5-flash": { in: 1.5, out: 9.0 },
+  "gemini-2.5-flash": { in: 0.3, out: 2.5 },
   "gemini-2.5-flash-lite": { in: 0.1, out: 0.4 },
   "gemini-2.0-flash": { in: 0.1, out: 0.4 },
   "gemini-embedding-001": { in: 0.15, out: 0 },
@@ -87,8 +87,13 @@ export type QuestionRow = {
   correct: boolean | null;
   hallucinated: boolean | null;
   claims: number; unsupportedClaims: number;
+  judgeFailed?: boolean;
   retrievalMs: number; generationMs: number; totalMs: number;
+  stageTimingsMs?: { embedMs?: number; denseMs?: number; keywordMs?: number; rerankMs?: number };
   costUsd: number;
+  costBreakdownUsd?: { embed: number; rerank: number; generation: number };
+  judgeCostUsd?: number;
+  tokens?: { genIn?: number; genOut?: number; judgeIn?: number; judgeOut?: number };
   answer: string;
 };
 export type ProbeRow = { id: string; askAs: string; retrievedChunks: number; leaked: boolean; reason: string | null };
@@ -105,6 +110,9 @@ export function summarize(rows: QuestionRow[], probes: ProbeRow[]) {
   const claims = answerable.reduce((s, r) => s + r.claims, 0);
   const unsupported = answerable.reduce((s, r) => s + r.unsupportedClaims, 0);
   const perQuery = mean(rows.map((r) => r.costUsd));
+  const perQueryJudge = mean(rows.map((r) => r.judgeCostUsd ?? 0));
+  const stageValues = (key: "embedMs" | "denseMs" | "keywordMs" | "rerankMs") =>
+    rows.map((r) => r.stageTimingsMs?.[key]).filter((v): v is number => typeof v === "number");
   return {
     questions: rows.length,
     probes: probes.length,
@@ -121,6 +129,8 @@ export function summarize(rows: QuestionRow[], probes: ProbeRow[]) {
     accuracy: rate(rows, (r) => r.correct),
     correctAbstentionRate: rate(unanswerable, (r) => r.abstained),
     // hallucination: response-level (any unsupported claim / answering an unanswerable question) and claim-level
+    judgedCount: rows.filter((r) => r.hallucinated !== null).length,
+    judgeFailures: rows.filter((r) => r.judgeFailed === true).length,
     hallucinationRate: rate(rows, (r) => r.hallucinated),
     claimHallucinationRate: claims ? unsupported / claims : null,
     // tenant isolation
@@ -128,11 +138,25 @@ export function summarize(rows: QuestionRow[], probes: ProbeRow[]) {
     // efficiency
     latencyMs: {
       retrievalP50: percentile(rows.map((r) => r.retrievalMs), 50),
+      retrievalP95: percentile(rows.map((r) => r.retrievalMs), 95),
       generationP50: percentile(rows.map((r) => r.generationMs), 50),
+      generationP95: percentile(rows.map((r) => r.generationMs), 95),
       totalP50: percentile(rows.map((r) => r.totalMs), 50),
       totalP95: percentile(rows.map((r) => r.totalMs), 95),
+      stageP50Ms: {
+        embedMs: stageValues("embedMs").length ? percentile(stageValues("embedMs"), 50) : null,
+        denseMs: stageValues("denseMs").length ? percentile(stageValues("denseMs"), 50) : null,
+        keywordMs: stageValues("keywordMs").length ? percentile(stageValues("keywordMs"), 50) : null,
+        rerankMs: stageValues("rerankMs").length ? percentile(stageValues("rerankMs"), 50) : null,
+      },
     },
     costPer1000QueriesUsd: perQuery * 1000,
+    judgeCostPer1000QueriesUsd: perQueryJudge * 1000,
+    costBreakdownPer1000Usd: {
+      embed: mean(rows.map((r) => r.costBreakdownUsd?.embed ?? 0)) * 1000,
+      rerank: mean(rows.map((r) => r.costBreakdownUsd?.rerank ?? 0)) * 1000,
+      generation: mean(rows.map((r) => r.costBreakdownUsd?.generation ?? 0)) * 1000,
+    },
   };
 }
 export type Summary = ReturnType<typeof summarize>;
@@ -152,10 +176,10 @@ export function toMarkdownReport(runs: { strategy: string; summary: Summary }[],
     ...runs.map((r) => `| ${r.strategy} | ${pct(r.summary.accuracy)} | ${pct(r.summary.factRecall)} | ${pct(r.summary.hallucinationRate)} | ${pct(r.summary.claimHallucinationRate)} | ${pct(r.summary.correctAbstentionRate)} | ${r.summary.leaks}/${r.summary.probes} |`),
   ].join("\n");
   const t3 = [
-    head(["Strategy", "Retrieval p50 (ms)", "Generation p50 (ms)", "Total p50 (ms)", "Total p95 (ms)", "Est. cost / 1k queries (USD)"]),
-    ...runs.map((r) => `| ${r.strategy} | ${r.summary.latencyMs.retrievalP50} | ${r.summary.latencyMs.generationP50} | ${r.summary.latencyMs.totalP50} | ${r.summary.latencyMs.totalP95} | ${r.summary.costPer1000QueriesUsd.toFixed(3)} |`),
+    head(["Strategy", "Retrieval p50/p95 (ms)", "Generation p50/p95 (ms)", "Total p50/p95 (ms)", "Est. query cost / 1k (USD)", "Est. judge cost / 1k (USD)"]),
+    ...runs.map((r) => `| ${r.strategy} | ${r.summary.latencyMs.retrievalP50} / ${r.summary.latencyMs.retrievalP95} | ${r.summary.latencyMs.generationP50} / ${r.summary.latencyMs.generationP95} | ${r.summary.latencyMs.totalP50} / ${r.summary.latencyMs.totalP95} | ${r.summary.costPer1000QueriesUsd.toFixed(4)} | ${r.summary.judgeCostPer1000QueriesUsd.toFixed(4)} |`),
   ].join("\n");
-  return `${meta}\n\n### Retrieval quality\n\n${t1}\n\n### Answer quality, hallucination and tenant isolation\n\n${t2}\n\n### Latency and estimated cost\n\n${t3}\n`;
+  return `${meta}\n\n### Retrieval quality\n\n${t1}\n\n### Answer quality, hallucination and tenant isolation\n\n${t2}\n\n### Latency and estimated cost\n\n${t3}\n\n*Note: Costs are estimated from per-million-token list rates in \`evalMetrics.ts\` and are distinct from actual billed charges (which are \$0 under the Google AI Studio free tier).*\n`;
 }
 
 /** Run `fn` over `items` with limited concurrency, preserving result order. */

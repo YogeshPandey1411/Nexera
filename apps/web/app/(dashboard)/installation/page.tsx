@@ -10,7 +10,7 @@ export default function InstallationPage() {
   const [copied, setCopied] = useState(false);
 
   // In production, this would be your actual hosted domain
-  const widgetUrl = "http://localhost:3002/widget.js";
+  const widgetUrl = "http://localhost:3001/widget.js";
 
   const scriptTag = `<script src="${widgetUrl}" data-org-id="${organization?.id}" defer></script>`;
 
@@ -25,7 +25,7 @@ export default function InstallationPage() {
       <div>
         <h1 className="text-2xl font-bold mb-2">Installation</h1>
         <p className="text-muted-foreground">
-          Copy and paste this code snippet into the <code className="bg-muted px-1 py-0.5 rounded">&lt;head&gt;</code> of your website to install the Echo support widget.
+          Copy and paste this code snippet into the <code className="bg-muted px-1 py-0.5 rounded">&lt;head&gt;</code> of your website to install the Nexera AI support widget.
         </p>
       </div>
 

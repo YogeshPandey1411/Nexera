@@ -1,4 +1,4 @@
-﻿import { atom } from "jotai";
+import { atom } from "jotai";
 
 export type ScreenState = "loading" | "error" | "out" | "selection" | "chat" | "voice" | "settings";
 
@@ -21,5 +21,5 @@ export const voiceTranscriptAtom = atom<string>("");
 export const businessNameAtom    = atom<string | null>(null);
 export const systemPromptAtom    = atom<string | null>(null);
 
-// Gemini model (default: flash live)
-export const geminiModelAtom     = atom<string>("gemini-2.0-flash-live-001");
+// Gemini model (default: native audio live)
+export const geminiModelAtom     = atom<string>("gemini-2.5-flash-native-audio-latest");

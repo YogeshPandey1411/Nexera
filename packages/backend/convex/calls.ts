@@ -1,5 +1,6 @@
-﻿import { mutation, query, internalMutation } from "./_generated/server";
+import { mutation, query, internalMutation } from "./_generated/server";
 import { v } from "convex/values";
+import { assertOrgAccess, deny } from "./lib/orgAccess";
 
 // ─── Internal: save a call transcript (called by http.ts webhook handler) ───
 export const saveTranscript = internalMutation({
@@ -14,6 +15,15 @@ export const saveTranscript = internalMutation({
     metadata:         v.optional(v.any()),
   },
   handler: async (ctx, args) => {
+    if (args.contactSessionID) {
+      const session = await ctx.db.get(args.contactSessionID);
+      if (!session || session.organizationID !== args.organizationID || session.expiresAt < Date.now()) {
+        deny("Invalid or expired session");
+        return null;
+      }
+    } else {
+      await assertOrgAccess(ctx, args.organizationID);
+    }
     return await ctx.db.insert("call_logs", {
       organizationID:   args.organizationID,
       contactSessionID: args.contactSessionID,
@@ -37,6 +47,15 @@ export const logCallStarted = internalMutation({
     externalCallId:   v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    if (args.contactSessionID) {
+      const session = await ctx.db.get(args.contactSessionID);
+      if (!session || session.organizationID !== args.organizationID || session.expiresAt < Date.now()) {
+        deny("Invalid or expired session");
+        return null;
+      }
+    } else {
+      await assertOrgAccess(ctx, args.organizationID);
+    }
     return await ctx.db.insert("call_logs", {
       organizationID:   args.organizationID,
       contactSessionID: args.contactSessionID,
@@ -54,6 +73,7 @@ export const listRecent = query({
     limit:          v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    await assertOrgAccess(ctx, args.organizationID);
     return await ctx.db
       .query("call_logs")
       .withIndex("by_organizationID", (q) =>
@@ -76,6 +96,15 @@ export const logFromClient = mutation({
     transcript:       v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    if (args.contactSessionID) {
+      const session = await ctx.db.get(args.contactSessionID);
+      if (!session || session.organizationID !== args.organizationID || session.expiresAt < Date.now()) {
+        deny("Invalid or expired session");
+        return null;
+      }
+    } else {
+      await assertOrgAccess(ctx, args.organizationID);
+    }
     return await ctx.db.insert("call_logs", {
       organizationID:   args.organizationID,
       contactSessionID: args.contactSessionID,

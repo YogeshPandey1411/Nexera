@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useAtomValue, useSetAtom } from "jotai";
 import { useMutation, useQuery } from "convex/react";
@@ -43,7 +43,7 @@ export function SelectionScreen() {
     setSystemPrompt(orgSettings.systemPrompt ?? null);
     if (orgSettings.voiceProvider === "vapi")    setVoiceAgentId(orgSettings.vapiAssistantId ?? null);
     if (orgSettings.voiceProvider === "dograh") { setVoiceAgentId(orgSettings.dograhAgentId ?? null); setDograhBase(orgSettings.dograhBaseUrl ?? null); }
-    if (orgSettings.voiceProvider === "gemini")  setGeminiModel(orgSettings.geminiModel ?? "gemini-2.0-flash-live-001");
+    if (orgSettings.voiceProvider === "gemini")  setGeminiModel(orgSettings.geminiModel ?? "gemini-2.5-flash-native-audio-latest");
   }, [orgSettings, setVoiceProvider, setVoiceAgentId, setDograhBase, setSystemPrompt, setBusinessName, setGeminiModel]);
 
   const handleStartConversation = async () => {

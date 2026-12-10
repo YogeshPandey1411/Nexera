@@ -101,6 +101,13 @@ describe("runStrategy (dense retrieval, grounded answers)", () => {
     expect(run.summary.hitRate).toBeGreaterThan(0.4); // sanity only (random top-4 of ~40 chunks would be ~10%); fake embeddings are lexical
     expect(run.summary.leaks).toBe(0);                // the isolation result
     expect(run.summary.costPer1000QueriesUsd).toBeGreaterThan(0);
+    expect(run.summary.judgeCostPer1000QueriesUsd).toBeGreaterThan(0);
+    expect(run.summary.judgedCount).toBe(QUESTIONS.length);
+    expect(run.summary.judgeFailures).toBe(0);
+    expect(run.summary.latencyMs.retrievalP95).toBeGreaterThanOrEqual(run.summary.latencyMs.retrievalP50);
+    expect(run.summary.latencyMs.generationP95).toBeGreaterThanOrEqual(run.summary.latencyMs.generationP50);
+    expect(run.config.datasetVersion).toBeTruthy();
+    expect(run.config.experimentDate).toBeTruthy();
     for (const r of run.rows) {
       expect(r.totalMs).toBeGreaterThanOrEqual(0);
       if (!r.answerable) expect(r.retrieval).toBeNull();
@@ -120,6 +127,22 @@ describe("runStrategy (dense retrieval, grounded answers)", () => {
     expect(run.rows).toHaveLength(5);
     expect(run.rows.every((r) => r.answer === "" && r.costUsd >= 0)).toBe(true);
     expect(run.summary.accuracy).toBeNull();
+  });
+
+  it("batched runs merge rows and probes via runId + finalize", async () => {
+    const { t } = await seeded();
+    const p1 = await t.action(internal.eval.runner.runStrategy, {
+      strategy: "dense", generate: false, offset: 0, limit: 3, includeProbes: true, finalize: false,
+    });
+    expect(p1.runId).toBeDefined();
+    const p2 = await t.action(internal.eval.runner.runStrategy, {
+      strategy: "dense", generate: false, offset: 3, limit: 2, includeProbes: false, runId: p1.runId as any, finalize: true,
+    });
+    const full = await t.query(internal.eval.report.getRun, { runId: p1.runId as any });
+    expect(full?.rows).toHaveLength(5);
+    expect(full?.probes).toHaveLength(LEAK_PROBES.length);
+    expect(full?.summary?.questions).toBe(5);
+    expect(p2.summary.questions).toBe(5);
   });
 });
 

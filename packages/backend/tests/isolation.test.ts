@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { computeWebhookToken } from "../convex/lib/orgAccess";
 
 import { seed } from "./seed";
 
@@ -9,6 +10,8 @@ const modules = import.meta.glob("../convex/**/!(*.*.*)*.*s");
 
 afterEach(() => {
   delete process.env.ORG_AUTH_MODE;
+  delete process.env.INTERNAL_WEBHOOK_SECRET;
+  delete process.env.CLERK_SECRET_KEY;
 });
 
 describe("thread -> tenant lookup used by the AI tools", () => {
@@ -108,5 +111,81 @@ describe("rollout switch", () => {
     await expect(asA.query(api.files.getMany, { organizationID: "org_B" })).resolves.toBeDefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("org-auth monitor"));
     warn.mockRestore();
+  });
+});
+
+describe("hardened org, analytics, billing, call-log, user-sync and session endpoints", () => {
+  it("blocks unauthenticated and cross-tenant reads/writes on org settings, analytics, subscriptions and call logs", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seed(t);
+    const asA = t.withIdentity({ subject: "user_A", org_id: "org_A" });
+
+    // Unauthenticated callers rejected
+    await expect(t.query(api.private.analytics.getDashboardMetrics, { organizationID: "org_A" })).rejects.toThrow(/not authenticated/i);
+    await expect(t.query(api.subscriptions.getSubscription, { organizationID: "org_A" })).rejects.toThrow(/not authenticated/i);
+    await expect(t.query(api.calls.listRecent, { organizationID: "org_A" })).rejects.toThrow(/not authenticated/i);
+    await expect(t.mutation(api.organizations.upsertSettings, { organizationID: "org_A", voiceProvider: "disabled" })).rejects.toThrow(/not authenticated/i);
+
+    // Org A operator cannot read/modify Org B
+    await expect(asA.query(api.private.analytics.getDashboardMetrics, { organizationID: "org_B" })).rejects.toThrow(/not authorized/i);
+    await expect(asA.query(api.subscriptions.getSubscription, { organizationID: "org_B" })).rejects.toThrow(/not authorized/i);
+    await expect(asA.query(api.calls.listRecent, { organizationID: "org_B" })).rejects.toThrow(/not authorized/i);
+    await expect(
+      asA.mutation(api.organizations.upsertSettings, { organizationID: "org_B", voiceProvider: "disabled", systemPrompt: "hacked" })
+    ).rejects.toThrow(/not authorized/i);
+
+    // Org A operator can access their own org
+    await expect(asA.query(api.private.analytics.getDashboardMetrics, { organizationID: "org_A" })).resolves.toBeDefined();
+    await expect(asA.query(api.calls.listRecent, { organizationID: "org_A" })).resolves.toEqual([]);
+    await expect(asA.mutation(api.organizations.upsertSettings, { organizationID: "org_A", voiceProvider: "disabled" })).resolves.toBeDefined();
+
+    // Visitor call logging requires a valid non-expired session belonging to that org
+    await expect(
+      t.mutation(api.calls.logFromClient, { organizationID: "org_B", contactSessionID: ids.sess_org_A, provider: "vapi", status: "started" })
+    ).rejects.toThrow(/invalid or expired session/i);
+    await expect(
+      t.mutation(api.calls.logFromClient, { organizationID: "org_A", contactSessionID: ids.sess_org_A, provider: "vapi", status: "started" })
+    ).resolves.toBeDefined();
+  });
+
+  it("blocks user-sync and billing mutations without a valid server webhook token", async () => {
+    const t = convexTest(schema, modules);
+    process.env.CLERK_SECRET_KEY = "test-clerk-secret";
+
+    await expect(
+      t.mutation(api.users.updateUserRole, { clerkId: "user_A", orgId: "org_B", role: "admin" })
+    ).rejects.toThrow(/unauthorized/i);
+    await expect(
+      t.mutation(api.users.updateUserRole, { webhookToken: "bad-token", clerkId: "user_A", orgId: "org_B", role: "admin" })
+    ).rejects.toThrow(/unauthorized/i);
+    await expect(
+      t.mutation(api.private.billing.updateSubscription, {
+        organizationID: "org_A", razorpayCustomerId: "c1", razorpaySubscriptionId: "s1", plan: "pro", status: "active", currentPeriodEnd: 9999999999999,
+      })
+    ).rejects.toThrow(/unauthorized/i);
+
+    const token = await computeWebhookToken("test-clerk-secret");
+    await expect(
+      t.mutation(api.users.createUser, { webhookToken: token, clerkId: "user_new", email: "new@example.com" })
+    ).resolves.toBeDefined();
+    await expect(
+      t.mutation(api.users.updateUserRole, { webhookToken: token, clerkId: "user_new", orgId: "org_A", role: "admin" })
+    ).resolves.toBeDefined();
+    await expect(
+      t.mutation(api.private.billing.updateSubscription, {
+        webhookToken: token, organizationID: "org_A", razorpayCustomerId: "c1", razorpaySubscriptionId: "s1", plan: "pro", status: "active", currentPeriodEnd: 9999999999999,
+      })
+    ).resolves.toBeNull();
+  });
+
+  it("returns empty/null for expired contact sessions in conversations.getMany and getOne", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await seed(t);
+    expect(await t.query(api.conversations.getMany, { contactSessionID: ids.sess_org_A })).toHaveLength(1);
+    expect(await t.query(api.conversations.getOne, { conversationID: ids.conv_org_A, contactSessionID: ids.sess_org_A })).not.toBeNull();
+
+    await t.run(async (ctx) => ctx.db.patch(ids.sess_org_A, { expiresAt: Date.now() - 1000 }));
+    expect(await t.query(api.conversations.getMany, { contactSessionID: ids.sess_org_A })).toEqual([]);
+    expect(await t.query(api.conversations.getOne, { conversationID: ids.conv_org_A, contactSessionID: ids.sess_org_A })).toBeNull();
   });
 });

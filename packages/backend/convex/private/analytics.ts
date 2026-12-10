@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { query } from "../_generated/server";
+import { assertOrgAccess } from "../lib/orgAccess";
 
 export const getDashboardMetrics = query({
   args: {
     organizationID: v.string(),
   },
   handler: async (ctx, args) => {
+    await assertOrgAccess(ctx, args.organizationID);
     // 1. Total widget views
     const telemetry = await ctx.db
       .query("telemetry")

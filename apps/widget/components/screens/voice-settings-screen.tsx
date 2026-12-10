@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -23,7 +23,7 @@ export function VoiceSettingsScreen() {
   const [businessName,    setBusinessName]   = useState("");
   const [businessContext, setBusinessContext] = useState("");
   const [vapiAssistantId, setVapiAssistantId] = useState("");
-  const [geminiModel,     setGeminiModel]    = useState("gemini-2.0-flash-live-001");
+  const [geminiModel,     setGeminiModel]    = useState("gemini-2.5-flash-native-audio-latest");
   const [saveState,       setSaveState]      = useState<SaveState>("idle");
 
   useEffect(() => {
@@ -32,7 +32,7 @@ export function VoiceSettingsScreen() {
     setBusinessName(orgSettings.businessName ?? "");
     setBusinessContext(orgSettings.businessContext ?? "");
     setVapiAssistantId(orgSettings.vapiAssistantId ?? "");
-    setGeminiModel(orgSettings.geminiModel ?? "gemini-2.0-flash-live-001");
+    setGeminiModel(orgSettings.geminiModel ?? "gemini-2.5-flash-native-audio-latest");
   }, [orgSettings]);
 
   const handleSave = async () => {
@@ -126,8 +126,8 @@ export function VoiceSettingsScreen() {
               onChange={(e) => setGeminiModel(e.target.value)}
               className="w-full text-sm rounded-lg border border-input bg-background px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
-              <option value="gemini-2.0-flash-live-001">Flash (Fast)</option>
-              <option value="gemini-2.5-flash-preview-native-audio-dialog">Flash 2.5 (Better)</option>
+              <option value="gemini-2.5-flash-native-audio-latest">Gemini 2.5 Flash Native Audio (Default)</option>
+              <option value="gemini-3.1-flash-live-preview">Gemini 3.1 Flash Live Preview</option>
             </select>
           </div>
         )}

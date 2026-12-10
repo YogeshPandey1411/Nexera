@@ -40,10 +40,19 @@ export const getOne = query({
     contactSessionID: v.id("contact_sessions"),
   },
   handler: async (ctx, args) => {
-    const conversation = await ctx.db.get(args.conversationID);
-    
-    // Security check: ensure the conversation belongs to the contact session
-    if (!conversation || conversation.contactSessionID !== args.contactSessionID) {
+    const [conversation, session] = await Promise.all([
+      ctx.db.get(args.conversationID),
+      ctx.db.get(args.contactSessionID),
+    ]);
+
+    // Security check: ensure the session is valid and owns the conversation
+    if (
+      !session ||
+      session.expiresAt < Date.now() ||
+      !conversation ||
+      conversation.contactSessionID !== session._id ||
+      conversation.organizationID !== session.organizationID
+    ) {
       return null;
     }
 
@@ -56,6 +65,10 @@ export const getMany = query({
     contactSessionID: v.id("contact_sessions"),
   },
   handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.contactSessionID);
+    if (!session || session.expiresAt < Date.now()) {
+      return [];
+    }
     return await ctx.db
       .query("conversations")
       .withIndex("by_contactSessionID", (q) => q.eq("contactSessionID", args.contactSessionID))

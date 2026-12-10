@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useCallback } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -50,16 +50,16 @@ export function VoiceScreen() {
 
   // Auto-start call when data is ready
   useEffect(() => {
-    if (!agentId) return;
+    if (provider !== "gemini" && !agentId) return;
     if (sessionID && session === undefined) return; // wait for query to load
     const metadata: Record<string, string> = {};
     if (organizationID) metadata.organizationID = organizationID;
     if (sessionID) metadata.contactSessionID = sessionID;
     if (session?.name) metadata.userName = session.name;
 
-    startCall(agentId, metadata);
+    startCall(agentId ?? "", metadata);
 
-    if (organizationID) {
+    if (organizationID && (provider === "vapi" || provider === "dograh")) {
       logCall({
         organizationID,
         contactSessionID: sessionID as any ?? undefined,
@@ -73,12 +73,12 @@ export function VoiceScreen() {
       endCall();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, sessionID, agentId]);
+  }, [session, sessionID, agentId, provider]);
 
   const handleEndCall = useCallback(() => {
     endCall();
 
-    if (organizationID) {
+    if (organizationID && (provider === "vapi" || provider === "dograh")) {
       logCall({
         organizationID,
         contactSessionID: sessionID as any ?? undefined,
@@ -92,7 +92,7 @@ export function VoiceScreen() {
     setScreen("selection");
   }, [endCall, organizationID, sessionID, provider, transcript, logCall, setCallState, setScreen]);
 
-  const providerLabel = provider === "vapi" ? "Vapi" : "Dograh AI";
+  const providerLabel = provider === "vapi" ? "Vapi" : provider === "gemini" ? "Gemini Live" : "Dograh AI";
   const providerColor = provider === "vapi" ? "from-violet-500 to-purple-600" : "from-emerald-500 to-green-600";
 
   return (

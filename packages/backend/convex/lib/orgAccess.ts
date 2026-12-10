@@ -61,3 +61,30 @@ export async function assertOrgAccess(ctx: Ctx, organizationID: string) {
   }
   return identity;
 }
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Compute the expected server-to-server webhook token (never accepts raw secrets over RPC). */
+export async function computeWebhookToken(secret: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`nexera-internal:${secret}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Verify server-to-server webhook mutations (Clerk / Razorpay sync routes). */
+export async function assertWebhookToken(token?: string): Promise<void> {
+  const secret = process.env.INTERNAL_WEBHOOK_SECRET || process.env.CLERK_SECRET_KEY;
+  if (!secret) throw new Error("Unauthorized: webhook secret not configured");
+  if (!token) throw new Error("Unauthorized: missing webhook token");
+  const expected = await computeWebhookToken(secret);
+  if (!constantTimeEqual(token, expected)) {
+    throw new Error("Unauthorized: invalid webhook token");
+  }
+}
