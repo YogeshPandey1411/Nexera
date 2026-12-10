@@ -60,3 +60,4 @@ Use `-- --limit 10 --no-generate` for a cheap retrieval-only check first.
 - Implemented: multi-tenant platform, access checks, chunked ingestion, four retrieval strategies, grounding policy, evaluation harness, 115 automated tests.
 - Verified end to end against a real local Convex backend with a stand-in model. **No real-model accuracy or hallucination results exist yet**; those are Phase-II work.
 - Known gaps: user-sync and billing functions called by webhooks, organization settings, call logging and telemetry are still callable without credentials. Only plain-text documents are supported, and the evaluation dataset is small and synthetic.
+"# Nexera" 
