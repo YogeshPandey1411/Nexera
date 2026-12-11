@@ -15,6 +15,30 @@ export const generateUploadUrl = mutation({
   }
 });
 
+// Internal-only CLI/admin helpers (never callable from browsers)
+export const generateInternalUploadUrl = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const saveInternalFile = internalMutation({
+  args: {
+    storageId: v.id("_storage"),
+    organizationID: v.string(),
+    name: v.string(),
+  },
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("files", {
+      storageId: args.storageId,
+      organizationID: args.organizationID,
+      name: args.name,
+      status: "processing",
+    });
+  },
+});
+
 // 2. Save the file metadata after upload
 export const saveFile = mutation({
   args: {

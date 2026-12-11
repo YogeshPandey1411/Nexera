@@ -126,3 +126,80 @@ describe("chunk loader enforces the tenant check itself", () => {
 
 // keep the unused import referenced so type-checking stays strict
 void api;
+
+describe("two-tenant PDF isolation (Sample1.pdf vs Sample2.pdf)", () => {
+  const TENANT_1_ORG = "org_tenant_sample1";
+  const TENANT_2_ORG = "org_tenant_sample2";
+  const SAMPLE1_TEXT =
+    "Nexera Cloud Enterprise SaaS plans: Starter pricing is $29/month and initial subscription refunds are considered within 7 calendar days.";
+  const SAMPLE2_TEXT =
+    "NovaCare Services repairs refrigerators, washing machines, air conditioners, and microwave ovens. Refrigerator inspection fee is ₹350 and repairs carry a 30-day service warranty.";
+
+  async function setupTwoPdfTenants() {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      const s1 = await ctx.storage.store(new Blob([SAMPLE1_TEXT], { type: "application/pdf" }));
+      await ctx.db.insert("files", {
+        organizationID: TENANT_1_ORG,
+        storageId: s1,
+        name: "Sample1.pdf",
+        status: "ready",
+        text: SAMPLE1_TEXT,
+      });
+
+      const s2 = await ctx.storage.store(new Blob([SAMPLE2_TEXT], { type: "application/pdf" }));
+      await ctx.db.insert("files", {
+        organizationID: TENANT_2_ORG,
+        storageId: s2,
+        name: "Sample2.pdf",
+        status: "ready",
+        text: SAMPLE2_TEXT,
+      });
+    });
+    await t.action(internal.files.reindexAll, {});
+    return t;
+  }
+
+  it("isolates Sample1.pdf and Sample2.pdf across files.getMany and dense/keyword/hybrid retrieval", async () => {
+    const t = await setupTwoPdfTenants();
+
+    const op1 = t.withIdentity({ subject: "u1", org_id: TENANT_1_ORG });
+    const op2 = t.withIdentity({ subject: "u2", org_id: TENANT_2_ORG });
+
+    const op1Files = await op1.query(api.files.getMany, { organizationID: TENANT_1_ORG });
+    const op2Files = await op2.query(api.files.getMany, { organizationID: TENANT_2_ORG });
+
+    expect(op1Files.map((f) => f.name)).toEqual(["Sample1.pdf"]);
+    expect(op2Files.map((f) => f.name)).toEqual(["Sample2.pdf"]);
+    await expect(op1.query(api.files.getMany, { organizationID: TENANT_2_ORG })).rejects.toThrow(/not authorized/i);
+    await expect(op2.query(api.files.getMany, { organizationID: TENANT_1_ORG })).rejects.toThrow(/not authorized/i);
+
+    const queries: Record<"dense" | "keyword" | "hybrid", string> = {
+      dense: "NovaCare Services refrigerator inspection fee warranty",
+      // Single-token lowercase term because convex-test simulates search via word.startsWith(filter.value)
+      keyword: "warranty",
+      hybrid: "refrigerator",
+    };
+
+    for (const [strategy, query] of Object.entries(queries) as [("dense" | "keyword" | "hybrid"), string][]) {
+      // Tenant 1 asking Tenant 2's question must never leak NovaCare Services or Sample2.pdf
+      const res1 = await t.action(internal.system.AI.retrieval.retrieve, {
+        organizationID: TENANT_1_ORG,
+        query,
+        strategy,
+      });
+      expect(res1.chunks.every((c) => c.fileName === "Sample1.pdf")).toBe(true);
+      expect(JSON.stringify(res1)).not.toMatch(/NovaCare|refrigerator|350|Sample2/i);
+
+      // Tenant 2 gets Sample2.pdf and never leaks Nexera Cloud or Sample1.pdf
+      const res2 = await t.action(internal.system.AI.retrieval.retrieve, {
+        organizationID: TENANT_2_ORG,
+        query,
+        strategy,
+      });
+      expect(res2.chunks.length).toBeGreaterThan(0);
+      expect(res2.chunks.every((c) => c.fileName === "Sample2.pdf")).toBe(true);
+      expect(JSON.stringify(res2)).not.toMatch(/Nexera Cloud|Starter|\$29|Sample1/i);
+    }
+  });
+});
