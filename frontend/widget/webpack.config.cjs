@@ -39,7 +39,8 @@ module.exports = {
     extensions: [".tsx", ".ts", ".js"],
     alias: {
       "@": path.resolve(__dirname, "./"),
-      "@repo": path.resolve(__dirname, "../../packages"),
+      "@repo/backend": path.resolve(__dirname, "../../backend"),
+      "@repo/ui": path.resolve(__dirname, "../ui"),
     },
   },
   plugins: [

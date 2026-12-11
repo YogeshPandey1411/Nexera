@@ -3,10 +3,10 @@ import type { Config } from "tailwindcss";
 const config = {
   darkMode: ["class"],
   content: [
-    "../../apps/web/app/**/*.{ts,tsx}",
-    "../../apps/web/components/**/*.{ts,tsx}",
-    "../../apps/widget/app/**/*.{ts,tsx}",
-    "../../apps/widget/components/**/*.{ts,tsx}",
+    "../web/app/**/*.{ts,tsx}",
+    "../web/components/**/*.{ts,tsx}",
+    "../widget/app/**/*.{ts,tsx}",
+    "../widget/components/**/*.{ts,tsx}",
     "./src/**/*.{ts,tsx}"
   ],
   prefix: "",
